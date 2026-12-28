@@ -1,7 +1,7 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
-
+@import "../styles/tokens.css";
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
@@ -126,5 +126,142 @@
   }
   html {
     @apply font-sans;
+  }
+}
+@layer utilities {
+  .site-container {
+    width: 100%;
+    max-width: var(--container-width);
+    margin-inline: auto;
+    padding-inline: 1.5rem;
+  }
+
+  .section-spacing {
+    padding-block: clamp(4rem, 8vw, 8rem);
+  }
+
+  .brand-gradient {
+    background: var(--gradient-primary);
+    color: #ffffff;
+  }
+
+  .crimson-gradient {
+    background: var(--gradient-crimson);
+    color: #ffffff;
+  }
+
+  .background-gradient {
+    background: var(--gradient-background);
+  }
+
+  .card-shadow {
+    box-shadow: var(--shadow-card);
+  }
+
+  .brand-shadow {
+    box-shadow: var(--shadow-brand);
+  }
+
+  .gradient-text {
+    background: linear-gradient(
+      135deg,
+      var(--primary),
+      var(--foreground)
+    );
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+
+  .glass-panel {
+    background: color-mix(
+      in srgb,
+      var(--card) 75%,
+      transparent
+    );
+    border: 1px solid var(--border);
+    backdrop-filter: blur(16px);
+    box-shadow: var(--shadow-card);
+  }
+
+  .grid-background {
+    background-image:
+      linear-gradient(
+        var(--border) 1px,
+        transparent 1px
+      ),
+      linear-gradient(
+        90deg,
+        var(--border) 1px,
+        transparent 1px
+      );
+    background-size: 40px 40px;
+  }
+
+  .ambient-glow {
+    background: radial-gradient(
+      ellipse at center,
+      rgba(34, 139, 34, 0.15),
+      transparent 70%
+    );
+  }
+
+  .text-balance {
+    text-wrap: balance;
+  }
+}
+@layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    min-height: 100vh;
+    background: var(--background);
+    color: var(--foreground);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  button:not(:disabled) {
+    cursor: pointer;
+  }
+
+  button:disabled {
+    cursor: not-allowed;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 4px;
+  }
+
+  ::selection {
+    background: var(--primary);
+    color: var(--primary-foreground);
+  }
+
+  img,
+  video {
+    max-width: 100%;
+    height: auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}
+@layer utilities {
+  .font-heading {
+    font-family: var(--font-space-grotesk), sans-serif;
+  }
+
+  .font-body {
+    font-family: var(--font-geist-sans), sans-serif;
+  }
+
+  .font-stat {
+    font-family: var(--font-geist-mono), monospace;
+    font-variant-numeric: tabular-nums;
   }
 }
