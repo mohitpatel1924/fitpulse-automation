@@ -1,0 +1,22 @@
+# Security review
+
+This is a local sandbox assessment. A public release still needs review.
+
+- The credentials provider checks the configured administrator email and bcrypt hash. JWT sessions expire after eight hours. The server checks the admin ID, role and email before reading or writing private data. The admin API requires a matching origin on JSON writes. Auth.js controls its own form protection.
+- Sensitive operations have process-local limits of 15 login attempts and 30 workspace writes per minute. These are shared across users of one process and can deny legitimate logins. Use distributed, identity-aware throttling and request limits at a trusted gateway before deployment.
+- Prisma validates parameters through typed queries. Zod checks commands. React displays text and email sends plain text. Never put secrets in public environment variables. Restrict access to webhook and unsubscribe URLs in logs.
+- Provider signatures, replay identities, consent and immutable attempt numbers are separate safeguards. Customer contact changes revoke consent. A request already in flight cannot be withdrawn. Keep Inngest development mode off on public interfaces.
+- The administrator sees contact details and rendered content. Treat database backups, test videos and exports as private. Define retention and deletion procedures before storing live customer data.
+- Review CSP for Next streaming and restrict network access before deployment. Response headers currently deny framing, sniffing, referrer sharing, microphone, camera and geolocation.
+
+## Dependency review
+
+Both `npm audit` and `npm audit --omit=dev` reported six high-severity package findings across three advisories. npm includes transitive parent packages in that count.
+
+| Dependency path | Exposure assessment |
+| --- | --- |
+| prisma → @prisma/config → effect 3.20.0 | [TemplateLiteral regular expression denial of service](https://github.com/advisories/GHSA-7589-6fvf-x4pw). FitPulse's message renderer uses its own fixed expression. No application route was found compiling attacker input into Effect schemas. Treat tooling inputs as trusted. |
+| prisma → mysql2 3.24.4 | [SQL escaping](https://github.com/advisories/GHSA-f763-mv98-7rv9). The application uses PostgreSQL with pg. There is no MySQL connection or affected SQL mode in the application. |
+| inngest → zod 3.25.76 | [Oversized collection memory exhaustion](https://github.com/advisories/GHSA-mrhx-c7xc-m3w5). The application uses Zod 4.6.7 directly. The older nested dependency remains. Do not expose unsigned Inngest endpoints. Limit payload sizes upstream. Reachability through every SDK path is unverified. |
+
+The audit proposes Prisma 8.0.1 and an obsolete Inngest release. Neither was applied. Keep Prisma at 7.10.1. Monitor for compatible patched SDKs and rerun the migration, scheduler, callback and browser checks after updates. Dry-run npm installation reports OpenTelemetry peer range warnings. The pg adapter also produces a concurrent client.query deprecation warning in tests. Recheck compatibility before moving to pg 9.

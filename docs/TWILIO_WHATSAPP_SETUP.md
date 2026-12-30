@@ -1,0 +1,8 @@
+# Twilio WhatsApp Sandbox
+
+1. Open [Twilio Sandbox](https://www.twilio.com/docs/whatsapp/sandbox) in your own account. Review any trial restrictions. Do not upgrade or incur charges without approval.
+2. The authorized tester must send the join phrase shown by Twilio from their WhatsApp account to the sandbox number. Wait for confirmation. Rejoin if membership expires. Joining and consent are separate.
+3. Set TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_WHATSAPP_FROM (the sandbox number in E.164) and TEST_WHATSAPP (the joined tester in E.164). Use the same account for signature verification. Configure inbound messages to POST to `/api/hooks/twilio`. Sends set the statusCallback URL automatically.
+4. Copy a sandbox-supported approved Content SID beginning HX into a WhatsApp template. Mirror the approved text in the editor. Put named variables in the numerical order expected by the approved template. For example, for slots 1 and 2 for date and time, use {{classDate}} followed by {{classTime}} and select the relevant booking. The SDK sends the Content SID and numbered variables. The provider controls the actual text. Verify the mapping in Twilio before sending.
+5. FitPulse requires approved content even within the customer-service window. Free-form messaging is disabled. Sample WhatsApp templates have no approved SID and will be blocked until configured. Only use templates your sandbox supports.
+6. Confirm member opt-in, send once through Integrations, then verify the SID and delivery receipt. Test inbound STOP and confirm future WhatsApp messages are suppressed. A new grant requires fresh explicit consent.
