@@ -1,3 +1,4 @@
+import {limited} from "@/lib/limit"
 import NextAuth from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 import { verifyAdminCredentials } from "@/lib/auth/credentials";
@@ -36,6 +37,7 @@ export const {
       },
 
       async authorize(credentials) {
+        if(limited("login", 15)) return null;
         return verifyAdminCredentials(credentials);
       },
     }),

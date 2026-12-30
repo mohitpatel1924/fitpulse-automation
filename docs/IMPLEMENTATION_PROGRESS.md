@@ -3,7 +3,7 @@
 Initial inspection found a migrated database, protected shell, marketing pages and demo metrics. No provider credentials or tests were present.
 
 1. Verify migrations and seed disabled sandbox workflows twice
-2. Management — pending
+2. Add protected management transactions and template validation
 3. Delivery — pending
 4. Scheduling — pending
 5. Callbacks and consent — pending
