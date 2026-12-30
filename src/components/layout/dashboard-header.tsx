@@ -70,9 +70,9 @@ const adminName = session?.user?.name ?? "{adminName}";
             <span>{pageTitle}</span>
           </div>
 
-          <h1 className="truncate font-heading text-xl font-semibold tracking-tight sm:mt-1">
+          <p className="truncate font-heading text-xl font-semibold tracking-tight sm:mt-1">
             {pageTitle}
-          </h1>
+          </p>
         </div>
       </div>
 

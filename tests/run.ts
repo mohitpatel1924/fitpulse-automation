@@ -34,4 +34,7 @@ function run(command: string, ...args: string[]) {
 }
 run("prisma", "migrate", "deploy");
 if (process.argv[2] === "unit") run("vitest", "run");
-else run("playwright", "test");
+else {
+  run("prisma", "db", "seed");
+  run("playwright", "test");
+}

@@ -30,6 +30,8 @@ test("administrator sandbox journey", async ({ page }) => {
   if (new URL(process.env.DATABASE_URL!).search !== "?schema=fitpulse_qa")
     throw Error();
   const code = "qa" + randomUUID().slice(0, 8);
+  await page.goto("/");
+  await expect(page.locator("h1").first()).toBeVisible();
   await page.goto("/login");
   await page.locator("#email").fill("admin@example.invalid");
   await page.locator("#password").fill(process.env.QA_PASSWORD!);
@@ -51,15 +53,15 @@ test("administrator sandbox journey", async ({ page }) => {
   }
   await go("branches");
   await page.getByText("New branch", { exact: true }).click();
-  await field("name").fill(code);
+  await field("name").fill("Riverside Yoga " + code);
   await field("code").fill(code);
   await save();
   await go("members");
   await page.getByText("New member", { exact: true }).click();
-  await field("firstName").fill(code);
+  await field("firstName").fill("Anaya");
   await field("code").fill(code);
   await field("email").fill(code + "@example.invalid");
-  await field("branchId").selectOption({ label: code });
+  await field("branchId").selectOption({ label: "Riverside Yoga " + code });
   await save();
   await go("consent");
   await page.locator("[name=search]").fill(code);
@@ -74,7 +76,9 @@ test("administrator sandbox journey", async ({ page }) => {
   await field("name").fill(code);
   await field("subject").fill(code);
   await field("status").selectOption("ACTIVE");
-  await field("body").fill("Hello {{firstName}}");
+  await field("body").fill(
+    "Hello {{firstName}}, welcome to {{branchName}}. See you in the studio!",
+  );
   await expect(
     page.locator("details[open] aside").filter({ hasText: "Hello Alex" }),
   ).toBeVisible();
@@ -93,9 +97,29 @@ test("administrator sandbox journey", async ({ page }) => {
     .selectOption({ label: code + " · EMAIL" });
   await schedule.locator("[name=scheduledAt]").fill("2032-05-20T12:00");
   await schedule.getByRole("button", { name: "Schedule" }).click();
+  await page.locator("[name=search]").fill(code);
   await expect(
     page.getByRole("heading", { name: code, exact: true }),
   ).toBeVisible();
+  for (const section of [
+    "automations",
+    "integrations",
+    "analytics",
+    "messages",
+    "failed",
+    "campaigns",
+  ]) {
+    await go(section);
+    await expect(page.locator(".workspace h1")).toBeVisible();
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  await go("members");
+  expect(
+    await page
+      .locator(".workspace")
+      .evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+  ).toBe(true);
+  await page.setViewportSize({ width: 1440, height: 900 });
   const p = new Client({ connectionString: process.env.DATABASE_URL });
   await p.connect();
   const token = randomBytes(32).toString("hex");
