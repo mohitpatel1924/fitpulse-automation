@@ -1,3 +1,5 @@
+import {dispatch,schedule} from "@/services/queue"
+import {configuration} from "@/services/providers"
 import {authorizeAdmin} from "@/lib/auth/api-auth"
 import {db} from "@/lib/db/prisma"
 import {limited} from "@/lib/limit"
@@ -5,7 +7,7 @@ import {manage,snapshot} from "@/services/admin"
 export async function GET(){
 const a=await authorizeAdmin()
 if(!a.authorized)return a.response
-try{return Response.json(await snapshot(),{headers:{"Cache-Control":"private, no-store"}})}catch{return Response.json({error:"Database unavailable"},{status:503})}
+try{return Response.json({...await snapshot(),config:configuration()},{headers:{"Cache-Control":"private, no-store"}})}catch{return Response.json({error:"Database unavailable"},{status:503})}
 }
 export async function POST(req:Request){
 const a=await authorizeAdmin()
@@ -15,10 +17,11 @@ if(limited("admin"))return new Response(null,{status:429})
 try{
 const input=await req.json()
 const id=await db().$transaction(async tx=>{
-const result=await manage(tx,input)
+const result=await (["schedule","send"].includes(input.action)?schedule(tx,input):manage(tx,input))
 await tx.auditLog.create({data:{adminId:a.admin.id,action:input.action,entityType:input.action,entityId:result.id}})
 return result.id
 },{isolationLevel:"Serializable"})
+if(input.action==="send")return Response.json(await dispatch(id)??{id,status:"Already scheduled"})
 return Response.json({id})
 }catch{return Response.json({error:"Check required fields, unique codes, contact details, consent and current status."},{status:400})}
 }

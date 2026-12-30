@@ -5,7 +5,7 @@ Initial inspection found a migrated database, protected shell, marketing pages a
 1. Verify migrations and seed disabled sandbox workflows twice
 2. Add protected management transactions and template validation
 3. Gate Resend and Twilio SDK calls by sandbox recipient and consent check
-4. Scheduling — pending
+4. Schedule automation rules and atomically claim due work through Inngest
 5. Callbacks and consent — pending
 6. Analytics and UI — pending
 7. Verification — pending
