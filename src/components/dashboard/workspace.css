@@ -1,11 +1,51 @@
-.workspace{overflow-wrap:anywhere}
-.workspace label {display:grid;gap:.35rem;font-size:.875rem;min-width:0}
-.workspace label:has([type=checkbox]){display:flex;align-items:center}
-.workspace :is(input:not([type=checkbox]),select,textarea){padding:.65rem .8rem;border:1px solid var(--border);border-radius:.75rem;background:var(--background);width:100%;min-width:0}
-.workspace :is(a,summary,button:not(form button),strong){color:var(--primary);font-weight:600;cursor:pointer}
-.workspace summary{padding:.5rem 0}
-.workspace h2{font-size:1.15rem;font-weight:600}
-.workspace button:disabled{opacity:.55}
-.workspace :focus-visible{outline:2px solid var(--primary);outline-offset:3px}
-.workspace p{font-size:.9rem}
-@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+.workspace {
+  overflow-wrap: anywhere;
+}
+.workspace label {
+  display: grid;
+  gap: 0.35rem;
+  font-size: 0.875rem;
+  min-width: 0;
+}
+.workspace label:has([type="checkbox"]) {
+  display: flex;
+  align-items: center;
+}
+.workspace :is(input:not([type="checkbox"]), select, textarea) {
+  padding: 0.65rem 0.8rem;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  background: var(--background);
+  width: 100%;
+  min-width: 0;
+}
+.workspace :is(a, summary, button:not(form button), strong) {
+  color: var(--primary);
+  font-weight: 600;
+  cursor: pointer;
+}
+.workspace summary {
+  padding: 0.5rem 0;
+}
+.workspace h2 {
+  font-size: 1.15rem;
+  font-weight: 600;
+}
+.workspace button:disabled {
+  opacity: 0.55;
+}
+.workspace :focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 3px;
+}
+.workspace p {
+  font-size: 0.9rem;
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

@@ -8,5 +8,5 @@ Initial inspection found a migrated database, protected shell, marketing pages a
 4. Schedule automation rules and atomically claim due work through Inngest
 5. Verify provider callbacks and process channel opt outs transactionally
 6. Connect dashboard navigation to live management forms and delivery analytics
-7. Verification — pending
+7. Verify UTC scheduling, signed callbacks and isolated browser journeys
 8. Handoff — pending

@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 
 import { useState, type ReactNode } from "react";
 import { Bell } from "lucide-react";
@@ -113,11 +114,11 @@ export function DashboardShell({
             </div>
 
             <p className="font-medium">
-              No notifications available
+              Delivery alerts
             </p>
 
             <p className="text-sm text-muted-foreground">
-              Notification tracking will be connected later.
+              <Link onClick={()=>setNotificationsOpen(false)} className="text-primary" href="/dashboard/failed">Review failed messages and pending retries</Link>
             </p>
           </div>
         </DialogContent>

@@ -8,39 +8,42 @@ import {
   ArrowUpRight,
 } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
-import { toast } from "sonner";
+import { useRouter } from "next/navigation";
 
 const actions = [
   {
     title: "Send Email",
+    href: "/dashboard/integrations",
     description: "Create an email communication",
     icon: Mail,
   },
   {
     title: "Send WhatsApp",
+    href: "/dashboard/integrations",
     description: "Create a WhatsApp message",
     icon: MessageCircle,
   },
   {
     title: "Schedule Message",
+    href: "/dashboard/scheduled",
     description: "Plan upcoming communications",
     icon: CalendarClock,
   },
   {
     title: "Create Template",
+    href: "/dashboard/templates",
     description: "Build a reusable template",
     icon: FileText,
   },
 ];
 
 export function QuickActions() {
+  const router = useRouter();
   const reduceMotion = useReducedMotion();
 
   return (
     <section className="rounded-2xl border border-border bg-card p-5 sm:p-6">
-      <h2 className="font-heading text-lg font-semibold">
-        Quick Actions
-      </h2>
+      <h2 className="font-heading text-lg font-semibold">Quick Actions</h2>
 
       <p className="mt-1 text-sm text-muted-foreground">
         Manage your communication workflows.
@@ -52,19 +55,10 @@ export function QuickActions() {
             key={action.title}
             type="button"
             whileHover={
-              reduceMotion
-                ? undefined
-                : { scale: 1.02, borderRadius: 20 }
+              reduceMotion ? undefined : { scale: 1.02, borderRadius: 20 }
             }
-            whileTap={
-              reduceMotion ? undefined : { scale: 0.97 }
-            }
-            onClick={() =>
-              toast.info(`${action.title} is coming soon`, {
-                description:
-                  "This feature will be enabled after its integration is completed.",
-              })
-            }
+            whileTap={reduceMotion ? undefined : { scale: 0.97 }}
+            onClick={() => router.push(action.href)}
             className="group flex items-start gap-3 rounded-xl border border-border bg-background/50 p-4 text-left transition-colors hover:border-primary/40 hover:bg-primary/5"
           >
             <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
@@ -72,9 +66,7 @@ export function QuickActions() {
             </div>
 
             <div className="min-w-0 flex-1">
-              <p className="text-sm font-semibold">
-                {action.title}
-              </p>
+              <p className="text-sm font-semibold">{action.title}</p>
 
               <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
                 {action.description}
