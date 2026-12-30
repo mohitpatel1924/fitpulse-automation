@@ -26,14 +26,15 @@ const data={granted:false,revokedAt:new Date(),source}
 await tx.consent.upsert({where:{memberId_channel:{memberId,channel}},create:{memberId,channel,...data},update:data})
 await tx.scheduledMessage.updateMany({where:{memberId,channel,status:{in:[...pending]}},data:{status:"OPTED_OUT"}})
 }
+function fieldsOf<T extends {action:string}>(command:T){const {action,...fields}=command;if(!action)throw Error();return fields}
 export async function manage(tx:Tx,input:unknown){
 const command=actions.parse(input)
 switch(command.action){
 case "branch":{
-const {id,action,...data}=command
+const {id,...data}=fieldsOf(command)
 return id?tx.branch.update({where:{id},data}):tx.branch.create({data})}
 case "member":{
-const {id,action,...data}=command
+const {id,...data}=fieldsOf(command)
 if(!data.email&&!data.phone)throw Error()
 const old=id?await tx.member.findUniqueOrThrow({where:{id}}):null
 if(await tx.member.findFirst({where:{id:{not:id??""},OR:[...(data.email?[{email:data.email}]:[]),...(data.phone?[{phone:data.phone}]:[])]}}))throw Error()
@@ -42,7 +43,7 @@ if(old.email!==data.email)await optOut(tx,old.id,"EMAIL","contact changed")
 if(old.phone!==data.phone)await optOut(tx,old.id,"WHATSAPP","contact changed")
 return tx.member.update({where:{id},data:{...data,statusChangedAt:old.status!==data.status?new Date():undefined}})}
 case "template":{
-const {id,action,...data}=command
+const {id,...data}=fieldsOf(command)
 if(data.channel==="EMAIL"&&!data.subject||data.subject.includes("unsubscribeUrl")||data.channel==="WHATSAPP"&&data.body.includes("unsubscribeUrl"))throw Error()
 const values={...data,variables:variables(data.subject+" "+data.body)}
 return id?tx.template.update({where:{id},data:values}):tx.template.create({data:values})}
@@ -60,7 +61,7 @@ if(expiresAt<=new Date())throw Error()
 await tx.membership.updateMany({where:{memberId,status:"ACTIVE"},data:{status:"CANCELLED",cancelledAt:new Date()}})
 return tx.membership.create({data:{memberId,branchId,price,planName,currency:"INR",status:"ACTIVE",startsAt:new Date(),expiresAt}})}
 case "class":{
-const {action,...data}=command
+const data=fieldsOf(command)
 if(data.endsAt<=data.startsAt)throw Error()
 return tx.classSession.create({data})}
 case "book":{
@@ -72,7 +73,7 @@ case "cancelClass":return tx.classSession.update({where:{id:command.id,cancelled
 case "cancelBooking":return tx.classBooking.update({where:{id:command.id,status:"CONFIRMED"},data:{status:"CANCELLED",cancelledAt:new Date()}})
 case "campaign":return tx.campaign.create({data:{name:command.name,templateId:command.templateId,branchId:command.branchId}})
 case "rule":{
-const {id,action,...data}=command
+const {id,...data}=fieldsOf(command)
 await tx.scheduledMessage.updateMany({where:{automationId:id,status:{in:[...pending]}},data:{status:"CANCELLED",cancelledAt:new Date()}})
 return tx.automation.update({where:{id},data})}
 case "retry":{
