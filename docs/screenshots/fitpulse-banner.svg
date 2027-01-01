@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="246" viewBox="0 0 1280 246" role="img" aria-labelledby="title">
+  <title id="title">FitPulse · Fitness communication automation</title>
+  <defs>
+    <linearGradient id="surface" x2="1" y2=".3">
+      <stop stop-color="#0A0C0B"/><stop offset=".6" stop-color="#121212"/><stop offset="1" stop-color="#103323"/>
+    </linearGradient>
+    <linearGradient id="brand" x2=".8" y2="1">
+      <stop stop-color="#228B22"/><stop offset="1" stop-color="#14532D"/>
+    </linearGradient>
+    <pattern id="grid" width="41" height="41" patternUnits="userSpaceOnUse">
+      <path d="M41 0H0V41" fill="none" stroke="#4ADE80" stroke-opacity=".13"/>
+    </pattern>
+    <path id="wave" d="M630 124H753L776 104L804 145L842 40L883 202L916 95L936 124H1010L1031 108L1053 137L1075 124H1210"/>
+  </defs>
+  <rect width="1280" height="246" rx="26" fill="url(#surface)"/>
+  <rect width="1280" height="246" rx="26" fill="url(#grid)"/>
+  <rect x="68" y="62" width="122" height="122" rx="34" fill="url(#brand)"/>
+  <g fill="none" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M90 123H107L119 90L138 156L150 123H168" stroke="#fff" stroke-width="8"/>
+    <use href="#wave" stroke="#228B22" opacity=".24" stroke-width="16"/>
+    <use href="#wave" stroke="#4ADE80" stroke-width="5"/>
+  </g>
+  <circle cx="1210" cy="124" r="16" fill="#DC143C" opacity=".25"/>
+  <circle cx="1210" cy="124" r="8" fill="#DC143C"/>
+  <g font-family="Arial, sans-serif">
+    <text x="228" y="136" font-size="88" font-weight="700" letter-spacing="-4" fill="#F5F5F5">Fit<tspan fill="#4ADE80">Pulse</tspan></text>
+    <text x="232" y="174" font-size="16" letter-spacing="3" fill="#C4D8CD">MEMBER COMMUNICATION</text>
+  </g>
+</svg>
