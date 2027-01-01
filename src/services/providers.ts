@@ -5,44 +5,121 @@ import twilio from "twilio";
 import { z } from "zod";
 import type { ScheduledMessage } from "@/generated/prisma/client";
 import { db } from "@/lib/db/prisma";
+import { FieldError } from "@/lib/workspace-error";
 import { email, phone } from "@/lib/messages";
-const env = process.env;
+
 export const hash = (token: string) =>
   createHash("sha256").update(token).digest("hex");
-export function configuration() {
+export function validSender(value: string | undefined) {
+  if (!value || /[\r\n]/.test(value)) return false;
+  const address = /^[^<>,;]+\s+<([^<>]+)>$/.exec(value)?.[1] ?? value;
+  return z.email().safeParse(address).success;
+}
+const required = z.string().trim().min(1);
+const resendConfig = z.object({
+  AUTH_SECRET: required,
+  RESEND_API_KEY: required,
+  RESEND_WEBHOOK_SECRET: required,
+  RESEND_FROM_EMAIL: z.string().refine(validSender),
+  TEST_EMAIL: email,
+});
+const twilioConfig = z.object({
+  TWILIO_ACCOUNT_SID: required,
+  TWILIO_AUTH_TOKEN: required,
+  TWILIO_WHATSAPP_FROM: z
+    .string()
+    .transform((value) => value.replace(/^whatsapp:/, ""))
+    .pipe(phone),
+  TEST_WHATSAPP: phone,
+});
+
+function invalidFields(schema: z.ZodObject, env: NodeJS.ProcessEnv) {
+  const result = schema.safeParse(env);
+  if (result.success) return [];
+  return [
+    ...new Set(result.error.issues.map((issue) => String(issue.path[0]))),
+  ].map((field) => ({
+    field,
+    reason: env[field]?.trim() ? "Invalid" : "Missing",
+  }));
+}
+
+// Only field names and readiness flags may cross the admin API boundary.
+export function integrationReadiness() {
+  const env = process.env;
+  const configIssues = {
+    Resend: invalidFields(resendConfig, env),
+    Twilio: invalidFields(twilioConfig, env),
+  };
   return {
-    Resend: !!(
-      env.AUTH_SECRET &&
-      env.RESEND_API_KEY &&
-      env.RESEND_WEBHOOK_SECRET &&
-      email.safeParse(env.RESEND_FROM_EMAIL).success &&
-      email.safeParse(env.TEST_EMAIL).success
-    ),
-    Twilio: !!(
-      env.TWILIO_ACCOUNT_SID &&
-      env.TWILIO_AUTH_TOKEN &&
-      phone.safeParse(env.TWILIO_WHATSAPP_FROM?.replace(/^whatsapp:/, ""))
-        .success &&
-      phone.safeParse(env.TEST_WHATSAPP).success
-    ),
-    Inngest: !!(
-      env.INNGEST_DEV === "1" ||
-      (env.INNGEST_SIGNING_KEY && env.INNGEST_EVENT_KEY)
-    ),
-    HTTPS: !!env.NEXT_PUBLIC_SITE_URL?.startsWith("https://"),
+    config: {
+      Resend: configIssues.Resend.length === 0,
+      Twilio: configIssues.Twilio.length === 0,
+      Inngest: !!(
+        env.INNGEST_DEV === "1" ||
+        (env.INNGEST_SIGNING_KEY && env.INNGEST_EVENT_KEY)
+      ),
+      HTTPS: !!env.NEXT_PUBLIC_SITE_URL?.startsWith("https://"),
+    },
+    configIssues,
   };
 }
-export function allowed(m: ScheduledMessage) {
-  const config = configuration();
-  return (
-    config.HTTPS &&
-    (m.channel === "EMAIL"
-      ? config.Resend &&
-        m.recipient === env.TEST_EMAIL &&
-        !!m.renderedSubject &&
-        !/[\r\n]/.test(m.renderedSubject)
-      : config.Twilio && m.recipient === env.TEST_WHATSAPP && !!m.contentSid)
-  );
+type Destination = Pick<
+  ScheduledMessage,
+  "channel" | "recipient" | "renderedSubject" | "contentSid"
+>;
+export function sandboxProblem(m: Destination) {
+  const env = process.env;
+  const { config } = integrationReadiness();
+  if (!config.HTTPS)
+    return new FieldError(
+      "form",
+      "Set NEXT_PUBLIC_SITE_URL to the public HTTPS origin.",
+    );
+  if (m.channel === "EMAIL") {
+    if (!email.safeParse(env.TEST_EMAIL).success)
+      return new FieldError(
+        "form",
+        "Set TEST_EMAIL to the authorized sandbox email and restart FitPulse.",
+      );
+    if (!config.Resend)
+      return new FieldError(
+        "form",
+        "Check Resend credentials, sender address and webhook signing secret.",
+      );
+    if (m.recipient !== email.safeParse(env.TEST_EMAIL).data)
+      return new FieldError(
+        "memberId",
+        "This member’s email does not match TEST_EMAIL.",
+      );
+    if (!m.renderedSubject?.trim() || /[\r\n]/.test(m.renderedSubject))
+      return new FieldError("templateId", "Use a valid single-line subject.");
+  } else {
+    if (!phone.safeParse(env.TEST_WHATSAPP).success)
+      return new FieldError(
+        "form",
+        "Set TEST_WHATSAPP to the authorized joined number and restart FitPulse.",
+      );
+    if (!config.Twilio)
+      return new FieldError(
+        "form",
+        "Check Twilio credentials and sandbox sender.",
+      );
+    if (m.recipient !== phone.safeParse(env.TEST_WHATSAPP).data)
+      return new FieldError(
+        "memberId",
+        "This member’s number does not match TEST_WHATSAPP.",
+      );
+    if (!m.contentSid || !/^HX[a-f0-9]{32}$/i.test(m.contentSid))
+      return new FieldError(
+        "templateId",
+        "Add an approved WhatsApp Content SID to the template.",
+      );
+  }
+  return null;
+}
+export function allowed(m: Destination) {
+  return !sandboxProblem(m);
 }
 export function classify(status?: number) {
   if (status === 429) return "RATE_LIMIT";
@@ -50,14 +127,28 @@ export function classify(status?: number) {
     return "REJECTED";
   return "UNCERTAIN";
 }
+function failure(status?: number, header?: string) {
+  const error = classify(status);
+  if (error !== "RATE_LIMIT" || !header) return { error };
+  const retryAt = /^\d+$/.test(header)
+    ? Date.now() + Number(header) * 1000
+    : Date.parse(header);
+  if (Number.isNaN(retryAt)) return { error };
+  if (!Number.isFinite(new Date(retryAt).getTime()))
+    return { error: "UNCERTAIN" };
+  return { error, retryAt };
+}
+
 export async function deliver(
   m: ScheduledMessage,
   check: () => Promise<boolean>,
 ) {
+  const env = process.env;
   if (!allowed(m)) return { error: "SANDBOX_BLOCKED" };
   const base = new URL(env.NEXT_PUBLIC_SITE_URL!).origin;
   if (m.channel === "WHATSAPP") {
-    const client = twilio(env.TWILIO_ACCOUNT_SID!, env.TWILIO_AUTH_TOKEN!, {
+    const config = twilioConfig.parse(env);
+    const client = twilio(config.TWILIO_ACCOUNT_SID, config.TWILIO_AUTH_TOKEN, {
       autoRetry: false,
       timeout: 15000,
     });
@@ -65,18 +156,17 @@ export async function deliver(
     try {
       const result = await client.messages.create({
         to: "whatsapp:" + m.recipient,
-        from: "whatsapp:" + env.TWILIO_WHATSAPP_FROM!.replace(/^whatsapp:/, ""),
+        from: "whatsapp:" + config.TWILIO_WHATSAPP_FROM,
         contentSid: m.contentSid!,
         contentVariables: JSON.stringify(m.contentVariables ?? {}),
         statusCallback: base + "/api/hooks/twilio",
       });
       return { id: result.sid };
     } catch (err) {
-      return {
-        error: classify(
-          z.object({ status: z.number() }).safeParse(err).data?.status,
-        ),
-      };
+      return failure(
+        z.object({ status: z.number() }).safeParse(err).data?.status,
+        client.httpClient?.lastResponse?.headers?.["retry-after"],
+      );
     }
   }
   // A retry must have the same request body for the Resend idempotency key.
@@ -113,5 +203,8 @@ export async function deliver(
   );
   return result.data
     ? { id: result.data.id }
-    : { error: classify(result.error?.statusCode ?? undefined) };
+    : failure(
+        result.error?.statusCode ?? undefined,
+        result.headers?.["retry-after"],
+      );
 }

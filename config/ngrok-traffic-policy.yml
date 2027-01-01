@@ -1,0 +1,18 @@
+on_http_request:
+  - expressions:
+      - >-
+        !(
+          (req.method == 'POST' && req.url.path in ['/api/hooks/resend', '/api/hooks/twilio'])
+          ||
+          (req.method in ['GET','HEAD','POST'] && req.url.path.matches('^/unsubscribe/[a-f0-9]{64}$'))
+          ||
+          (req.method in ['GET','HEAD'] && (
+            req.url.path == '/favicon.ico'
+            ||
+            req.url.path.matches('^/_next/static/(chunks|css|media)/([A-Za-z0-9_@()\\[\\]-]+/)*[A-Za-z0-9_@()\\[\\].~-]+[.](js|css|woff2|woff|ttf)$')
+          ))
+        )
+    actions:
+      - type: deny
+        config:
+          status_code: 404

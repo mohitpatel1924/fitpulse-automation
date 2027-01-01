@@ -24,3 +24,25 @@ Initial inspection found a migrated database, protected shell, marketing pages a
 | 18–20 | Local SDK, database, clock and QA recordings ready. Setup docs and local commits prepared. | Live sandbox evidence, narrated recording and approved publication. |
 
 Local recording files are recordings/fitpulse-admin-qa.webm and recordings/fitpulse-public-qa.webm. They are excluded from version control. The local clock and test servers were stopped. The public schema had two fictional members, no granted consent and no provider attempts during verification. No live messages, deployments or remote Git changes were made.
+
+## Current verification · January 1, 2027
+
+This supersedes the earlier local handoff. The saved environment connects after a restart. A duplicate sender definition was removed. The Resend readiness check now reports field names independently of Twilio. PostgreSQL has two applied migrations, 15 application tables, 11 enums and 21 foreign keys. No reset or data export was performed.
+
+On December 30 the real scheduler and dispatcher completed for a welcome email due at 10:20:53 UTC. The worker recorded acceptance at 10:21:01 and a signed delivery callback at 10:21:02. The link was used at 10:22:08. Subsequent audit history contains another consent grant, an immediate send, a separate schedule and a revocation. Three distinct provider IDs returned delivered, each with one attempt and its own sent and delivered callbacks. No repeat delivery was needed for this review. Consent remains off. The original token is invalid after the later grant. An attempted schedule in a rollback-only transaction was rejected.
+
+The initial native unsubscribe POST lacked an origin under the global referrer policy. Production streaming also hid the form without JavaScript. The route now renders plain server HTML, accepts only trusted same-origin POSTs, checks the saved consent before reporting success and records external opt-outs in the audit log. Rate limits respect provider delays, interrupted attempts stop as uncertain and expired plans transition to EXPIRED on the clock.
+
+Commands and final outcomes
+
+| Command | Result |
+| --- | --- |
+| npm ci in a separate temporary directory | Installed from the lockfile with peer and script warnings |
+| npx prisma validate, generate, migrate status | Valid, client 7.10.1 generated, two migrations current |
+| npm run typecheck and npm run lint | Both exited 0 |
+| npm run test | 5 files, 24 passed |
+| npm run build | 17/17 static generation tasks completed, all five marketing routes static |
+| npm run test:e2e | 4 passed in 23.4 seconds against a local production server |
+| npm audit and npm audit --omit=dev | Both report two high findings, down from six |
+
+Signed Twilio fixtures passed. The account lookup worked, but sender and content requests returned HTTP 401 with code 20003. The joined number and an active approved content mapping are missing. Delivery remains blocked. No WhatsApp send was attempted. See [submission](SUBMISSION.md) for remaining actions.

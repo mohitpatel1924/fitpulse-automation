@@ -19,6 +19,6 @@ POST `/api/admin/workspace` accepts same-origin JSON. Use the exact AUTH_URL ori
 | schedule, send | memberId, templateId, UUID key, optional campaignId and bookingId, scheduledAt for schedule |
 | reschedule | id, scheduledAt |
 
-Supply UTC ISO timestamps. Use empty strings for blank profile inputs. The server validates commands with Zod. Authorization errors return 401, invalid origins 403, invalid commands 400 and throttling 429. Send results distinguish provider acceptance from delivery.
+Supply UTC ISO timestamps. Use empty strings for blank profile inputs. The server validates commands with Zod. Authorization errors return 401, invalid origins 403, malformed requests 400, unique or state conflicts 409, field validation errors 422 and throttling 429. Field errors include field and error. A schedule may return a warning when delivery configuration is incomplete. Send results distinguish provider acceptance from delivery.
 
-Inngest handles GET, PUT and POST at `/api/inngest`. Signed POST callbacks use `/api/hooks/resend` and `/api/hooks/twilio`. GET `/unsubscribe/[token]` only renders a confirmation. The form's server action performs the update.
+Inngest handles GET, PUT and POST at `/api/inngest`. Signed POST callbacks use `/api/hooks/resend` and `/api/hooks/twilio`. GET `/unsubscribe/[token]` only renders a confirmation. A same-origin POST performs the update. The redirect checks the saved token and consent before confirming success.

@@ -6,7 +6,7 @@ export default defineConfig({
   use: {
     video: { mode: "on", size: { width: 1440, height: 900 } },
     viewport: { width: 1440, height: 900 },
-    launchOptions: { slowMo: process.env.QA_RECORD === "1" ? 700 : 0 },
+    launchOptions: { slowMo: process.env.QA_RECORD === "1" ? 350 : 0 },
     baseURL: "http://localhost:3197",
   },
   webServer: {

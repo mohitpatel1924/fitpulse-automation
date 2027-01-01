@@ -47,6 +47,66 @@ test("Twilio authenticates STOP and deduplicates replays", async () => {
       },
     },
   });
+  const sid = "SM" + randomBytes(16).toString("hex");
+  const scheduled = await p.scheduledMessage.create({
+    data: {
+      memberId: member.id,
+      channel: "WHATSAPP",
+      recipient: phone,
+      idempotencyKey: randomUUID(),
+      renderedBody: "Class",
+      scheduledAt: new Date(),
+      status: "SENT",
+      messageAttempts: {
+        create: {
+          provider: "TWILIO",
+          attemptNumber: 1,
+          status: "SUCCEEDED",
+          messageLog: {
+            create: {
+              provider: "TWILIO",
+              providerMessageId: sid,
+              status: "SENT",
+            },
+          },
+        },
+      },
+    },
+  });
+  const pending = await p.scheduledMessage.create({
+    data: {
+      memberId: member.id,
+      channel: "WHATSAPP",
+      recipient: phone,
+      idempotencyKey: randomUUID(),
+      renderedBody: "Class",
+      scheduledAt: new Date(Date.now() + 60000),
+    },
+  });
+  const callback = async (status: string, path = "/api/hooks/twilio") => {
+    const form = {
+      MessageSid: sid,
+      AccountSid: account,
+      MessageStatus: status,
+    };
+    return invoke("twilio", new URLSearchParams(form).toString(), {
+      "x-twilio-signature": twilio.getExpectedTwilioSignature(
+        secret,
+        base + path,
+        form,
+      ),
+    });
+  };
+  expect((await callback("delivered", "/wrong")).status).toBe(403);
+  for (const value of ["delivered", "delivered", "failed"])
+    expect((await callback(value)).status).toBe(200);
+  expect(
+    (
+      await p.scheduledMessage.findUniqueOrThrow({
+        where: { id: scheduled.id },
+      })
+    ).status,
+  ).toBe("DELIVERED");
   const params = {
     MessageSid: "SM" + randomBytes(16).toString("hex"),
     From: "whatsapp:" + phone,
@@ -66,6 +126,18 @@ test("Twilio authenticates STOP and deduplicates replays", async () => {
   expect((await send("invalid")).status).toBe(403);
   expect((await send(signature)).status).toBe(200);
   expect((await send(signature)).status).toBe(200);
+  expect(
+    (await p.scheduledMessage.findUniqueOrThrow({ where: { id: pending.id } }))
+      .status,
+  ).toBe("OPTED_OUT");
+  const consent = await p.consent.findFirstOrThrow({
+    where: { memberId: member.id, channel: "WHATSAPP" },
+  });
+  expect(
+    await p.auditLog.count({
+      where: { entityId: consent.id, action: "optOut" },
+    }),
+  ).toBe(1);
   expect(
     await p.webhookEvent.count({
       where: { providerMessageId: params.MessageSid },

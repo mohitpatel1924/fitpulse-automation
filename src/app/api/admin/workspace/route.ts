@@ -1,5 +1,6 @@
+import { workspaceError } from "@/lib/workspace-error";
 import { dispatch, schedule } from "@/services/queue";
-import { configuration } from "@/services/providers";
+import { integrationReadiness, sandboxProblem } from "@/services/providers";
 import { authorizeAdmin } from "@/lib/auth/api-auth";
 import { db } from "@/lib/db/prisma";
 import { limited } from "@/lib/limit";
@@ -9,7 +10,7 @@ export async function GET() {
   if (!a.authorized) return a.response;
   try {
     return Response.json(
-      { ...(await snapshot()), config: configuration() },
+      { ...(await snapshot()), ...integrationReadiness() },
       { headers: { "Cache-Control": "private, no-store" } },
     );
   } catch {
@@ -30,7 +31,17 @@ export async function POST(req: Request) {
     const raw = await req.text();
     if (raw.length > 20000)
       return Response.json({ error: "Request too large" }, { status: 413 });
-    const input = JSON.parse(raw);
+    let input;
+    try {
+      input = JSON.parse(raw);
+    } catch {
+      return Response.json({ error: "Invalid JSON body." }, { status: 400 });
+    }
+    if (!input || typeof input.action !== "string")
+      return Response.json(
+        { error: "Choose a workspace action." },
+        { status: 400 },
+      );
     if (input?.action === "send") input.scheduledAt = new Date().toISOString();
     const id = await db().$transaction(
       async (tx) => {
@@ -81,14 +92,21 @@ export async function POST(req: Request) {
           message.messageAttempts[0]?.messageLog?.providerMessageId,
       });
     }
+    if (input.action === "schedule") {
+      const scheduled = await db().scheduledMessage.findUniqueOrThrow({
+        where: { id },
+      });
+      const issue = sandboxProblem(scheduled);
+      return Response.json({
+        id,
+        warning: issue
+          ? "Scheduled. Delivery is currently blocked. " + issue.message
+          : undefined,
+      });
+    }
     return Response.json({ id });
-  } catch {
-    return Response.json(
-      {
-        error:
-          "Check required fields, unique codes, contact details, consent and current status.",
-      },
-      { status: 400 },
-    );
+  } catch (error) {
+    const { field, message, status } = workspaceError(error);
+    return Response.json({ field, error: message }, { status });
   }
 }

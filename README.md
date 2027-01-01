@@ -71,4 +71,4 @@ Run `npm start` after building for local production-mode review. Read [testing](
 
 ## Limitations
 
-This is a single-admin, single-test-recipient-per-channel sandbox. The dashboard fetches a full snapshot and filters it locally. The contact page is a validation demonstration. Live provider acceptance, callback delivery and a final narrated demo require authorized accounts. Dependency findings remain open. See [progress](docs/IMPLEMENTATION_PROGRESS.md) and [submission](docs/SUBMISSION.md).
+This is a single-admin, single-test-recipient-per-channel sandbox. The dashboard fetches a full snapshot and filters it locally. The contact page is a validation demonstration. Resend delivery and signed callbacks were verified on December 30, 2026. WhatsApp delivery still needs sandbox access and an authorized handset. The narrated walkthrough is stored locally outside Git. Dependency findings remain open. See [progress](docs/IMPLEMENTATION_PROGRESS.md) and [submission](docs/SUBMISSION.md).

@@ -1,8 +1,16 @@
+import { FieldError } from "@/lib/workspace-error";
 import "server-only";
 import { z } from "zod";
 import { db } from "@/lib/db/prisma";
 import type { Prisma, Channel } from "@/generated/prisma/client";
-import { email, phone, variables, pending, canRetry } from "@/lib/messages";
+import {
+  futureTime,
+  email,
+  phone,
+  variables,
+  pending,
+  canRetry,
+} from "@/lib/messages";
 export type Tx = Prisma.TransactionClient;
 const text = z.string().trim().min(1).max(150);
 const contact = {
@@ -48,16 +56,20 @@ const actions = z.discriminatedUnion("action", [
     body: z.string().trim().min(1).max(5000),
     subject: z
       .string()
+      .trim()
       .max(200)
       .regex(/^[^\r\n]*$/),
-    providerTemplateId: z.string().regex(/^(HX[a-fA-F0-9]{32})?$/),
+    providerTemplateId: z
+      .string()
+      .trim()
+      .regex(/^(HX[a-fA-F0-9]{32})?$/),
   }),
   z.object({
     action: z.literal("consent"),
     memberId: text,
     channel,
     granted: z.boolean(),
-    contact: text,
+    contact: z.string().trim().min(1).max(254),
   }),
   z.object({
     action: z.literal("plan"),
@@ -80,7 +92,11 @@ const actions = z.discriminatedUnion("action", [
     action: z.enum(["cancelBooking", "cancelClass", "cancel", "retry"]),
     id: text,
   }),
-  z.object({ action: z.literal("reschedule"), id: text, scheduledAt: when }),
+  z.object({
+    action: z.literal("reschedule"),
+    id: text,
+    scheduledAt: when.transform(futureTime),
+  }),
   z.object({
     action: z.literal("rule"),
     id: text,
@@ -102,11 +118,21 @@ export async function optOut(
   source: string,
 ) {
   const data = { granted: false, revokedAt: new Date(), source };
-  await tx.consent.upsert({
+  const consent = await tx.consent.upsert({
     where: { memberId_channel: { memberId, channel } },
     create: { memberId, channel, ...data },
     update: data,
   });
+  if (source === "unsubscribe link" || source === "Twilio STOP")
+    await tx.auditLog.create({
+      data: {
+        adminId: "system",
+        action: "optOut",
+        entityType: "consent",
+        entityId: consent.id,
+        metadata: { channel, source },
+      },
+    });
   await tx.scheduledMessage.updateMany({
     where: { memberId, channel, status: { in: [...pending] } },
     data: { status: "OPTED_OUT" },
@@ -128,22 +154,49 @@ export async function manage(tx: Tx, input: unknown) {
     }
     case "member": {
       const { id, ...data } = fieldsOf(command);
-      if (!data.email && !data.phone) throw Error();
+      if (!data.email && !data.phone)
+        throw new FieldError(
+          "email",
+          "Provide an email address or a phone number.",
+        );
       const old = id
         ? await tx.member.findUniqueOrThrow({ where: { id } })
         : null;
-      if (
-        await tx.member.findFirst({
-          where: {
-            id: { not: id ?? "" },
-            OR: [
-              ...(data.email ? [{ email: data.email }] : []),
-              ...(data.phone ? [{ phone: data.phone }] : []),
-            ],
-          },
-        })
-      )
-        throw Error();
+      if (!old || old.branchId !== data.branchId) {
+        const branch = await tx.branch.findUnique({
+          where: { id: data.branchId },
+        });
+        if (!branch?.active)
+          throw new FieldError("branchId", "Choose an active branch.");
+      }
+      const duplicate = await tx.member.findFirst({
+        where: {
+          id: { not: id ?? "" },
+          OR: [
+            ...(data.email
+              ? [
+                  {
+                    email: { equals: data.email, mode: "insensitive" as const },
+                  },
+                ]
+              : []),
+            ...(data.phone ? [{ phone: data.phone }] : []),
+          ],
+        },
+      });
+      if (duplicate) {
+        if (data.email && duplicate.email?.toLowerCase() === data.email)
+          throw new FieldError(
+            "email",
+            "This email belongs to another member. Edit that record instead.",
+            409,
+          );
+        throw new FieldError(
+          "phone",
+          "This phone belongs to another member. Edit that record instead.",
+          409,
+        );
+      }
       if (!old)
         return tx.member.create({
           data: {
@@ -167,15 +220,23 @@ export async function manage(tx: Tx, input: unknown) {
     }
     case "template": {
       const { id, ...data } = fieldsOf(command);
-      if (
-        (data.channel === "EMAIL" && !data.subject) ||
-        data.subject.includes("unsubscribeUrl") ||
-        (data.channel === "WHATSAPP" && data.body.includes("unsubscribeUrl"))
-      )
-        throw Error();
+      if (data.channel === "EMAIL" && !data.subject)
+        throw new FieldError("subject", "Enter an email subject.");
+      const subjectKeys = variables(data.subject, "subject");
+      const bodyKeys = variables(data.body);
+      if (subjectKeys.includes("unsubscribeUrl"))
+        throw new FieldError(
+          "subject",
+          "Move {{unsubscribeUrl}} to the email body.",
+        );
+      if (data.channel === "WHATSAPP" && bodyKeys.includes("unsubscribeUrl"))
+        throw new FieldError(
+          "body",
+          "{{unsubscribeUrl}} is only available in email bodies.",
+        );
       const values = {
         ...data,
-        variables: variables(data.subject + " " + data.body),
+        variables: [...new Set([...subjectKeys, ...bodyKeys])],
       };
       return id
         ? tx.template.update({ where: { id }, data: values })
@@ -188,7 +249,10 @@ export async function manage(tx: Tx, input: unknown) {
         granted &&
         command.contact !== (channel === "EMAIL" ? m.email : m.phone)
       )
-        throw Error();
+        throw new FieldError(
+          "contact",
+          "The member contact changed. Refresh and confirm consent for the current address or number.",
+        );
       if (!granted) await optOut(tx, memberId, channel, "administrator");
       else
         await tx.consent.upsert({
@@ -209,7 +273,8 @@ export async function manage(tx: Tx, input: unknown) {
       const { branchId } = await tx.member.findUniqueOrThrow({
         where: { id: memberId },
       });
-      if (expiresAt <= new Date()) throw Error();
+      if (expiresAt <= new Date())
+        throw new FieldError("expiresAt", "Choose a future membership expiry.");
       await tx.scheduledMessage.updateMany({
         where: {
           memberId,
@@ -237,8 +302,13 @@ export async function manage(tx: Tx, input: unknown) {
     }
     case "class": {
       const data = fieldsOf(command);
-      if (data.endsAt <= data.startsAt || data.startsAt <= new Date())
-        throw Error();
+      if (data.startsAt <= new Date())
+        throw new FieldError("startsAt", "Choose a future class start.");
+      if (data.endsAt <= data.startsAt)
+        throw new FieldError(
+          "endsAt",
+          "The class must end after its start time.",
+        );
       return tx.classSession.create({ data });
     }
     case "book": {
@@ -257,7 +327,10 @@ export async function manage(tx: Tx, input: unknown) {
             where: { sessionId, status: "CONFIRMED" },
           }))
       )
-        throw Error();
+        throw new FieldError(
+          "sessionId",
+          "Choose a future class with available seats that has not been cancelled.",
+        );
       return tx.classBooking.create({ data: { memberId, sessionId } });
     }
     case "cancelClass":
@@ -301,7 +374,13 @@ export async function manage(tx: Tx, input: unknown) {
       const m = await tx.scheduledMessage.findUniqueOrThrow({
         where: { id: command.id },
       });
-      if (!canRetry(m.errorCode, m.attemptCount, m.maxAttempts)) throw Error();
+      if (m.nextRetryAt && m.nextRetryAt > new Date())
+        throw new FieldError("form", "Wait for the scheduled retry time.");
+      if (!canRetry(m.errorCode, m.attemptCount, m.maxAttempts))
+        throw new FieldError(
+          "form",
+          "Only rate-limited messages with attempts remaining can be retried.",
+        );
       return tx.scheduledMessage.update({
         where: { id: m.id, status: "RETRYING" },
         data: { nextRetryAt: new Date() },
@@ -309,7 +388,18 @@ export async function manage(tx: Tx, input: unknown) {
     }
     default:
       return tx.scheduledMessage.update({
-        where: { id: command.id, status: { in: [...pending] } },
+        where: {
+          id: command.id,
+          status: { in: [...pending] },
+          ...(command.action === "reschedule"
+            ? {
+                OR: [
+                  { nextRetryAt: null },
+                  { nextRetryAt: { lte: command.scheduledAt } },
+                ],
+              }
+            : {}),
+        },
         data:
           command.action !== "reschedule"
             ? { status: "CANCELLED", cancelledAt: new Date() }

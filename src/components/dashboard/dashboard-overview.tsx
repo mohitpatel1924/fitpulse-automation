@@ -50,11 +50,12 @@ export function DashboardOverview() {
   } = useQuery<Data>({
     queryKey: ["workspace"],
     queryFn: async () => {
-      const r = await fetch(api);
+      const r = await fetch(api, { cache: "no-store" });
       if (!r.ok) throw Error();
       return r.json();
     },
     refetchInterval: 20000,
+    refetchOnWindowFocus: true,
     staleTime: 0,
     gcTime: 0,
   });
@@ -229,6 +230,15 @@ export function DashboardOverview() {
       {Object.entries(d.config).map(([k, v]) => (
         <p key={k}>
           {k} · {v ? "Configured" : "Missing configuration"}
+          {(k === "Resend" || k === "Twilio") &&
+            d.configIssues[k].map(({ field, reason }) => (
+              <span
+                key={field}
+                className="block text-xs text-muted-foreground mt-1"
+              >
+                {reason} · <code>{field}</code>
+              </span>
+            ))}
         </p>
       ))}
       <small>
@@ -732,6 +742,9 @@ export function DashboardOverview() {
                     <Field name="scheduledAt" type="datetime-local" />
                   </Save>
                 </>
+              )}
+              {m.status === "RETRYING" && m.nextRetryAt && (
+                <p>Next retry {local(m.nextRetryAt)}</p>
               )}
               {m.status === "RETRYING" &&
                 canRetry(m.errorCode, m.attemptCount, m.maxAttempts) && (

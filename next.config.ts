@@ -18,6 +18,11 @@ const nextConfig: NextConfig = {
           },
         ],
       },
+      {
+        source: "/unsubscribe/:token",
+        // Native form posts need the origin, but the token must stay out of referrers.
+        headers: [{ key: "Referrer-Policy", value: "strict-origin" }],
+      },
     ];
   },
   turbopack: {

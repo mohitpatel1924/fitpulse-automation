@@ -1,6 +1,15 @@
+import { FieldError } from "@/lib/workspace-error";
 import "server-only";
 import { db } from "@/lib/db/prisma";
-import { pending, backoff, render, variables } from "@/lib/messages";
+import {
+  futureTime,
+  email,
+  phone,
+  pending,
+  backoff,
+  render,
+  variables,
+} from "@/lib/messages";
 import type { Tx } from "./admin";
 import type {
   Prisma,
@@ -8,7 +17,7 @@ import type {
   Automation,
   Membership,
 } from "@/generated/prisma/client";
-import { deliver, hash } from "./providers";
+import { deliver, hash, sandboxProblem } from "./providers";
 import { z } from "zod";
 const memberInclude = {
   branch: true,
@@ -27,13 +36,35 @@ function compose(
   b?: Booking,
 ) {
   const recipient = t.channel === "EMAIL" ? m.email : m.phone;
+  if (!m.branch.active)
+    throw new FieldError(
+      "memberId",
+      "The member’s branch is inactive. Select an active branch.",
+    );
+  if (t.status !== "ACTIVE")
+    throw new FieldError(
+      "templateId",
+      "Activate this template before scheduling.",
+    );
   if (
     !recipient ||
-    !m.branch.active ||
-    t.status !== "ACTIVE" ||
-    !m.consents.some((c) => c.channel === t.channel && c.granted)
+    !(t.channel === "EMAIL" ? email : phone).safeParse(recipient).success
   )
-    throw Error("No eligible recipient");
+    throw new FieldError(
+      "memberId",
+      t.channel === "EMAIL"
+        ? "Add a valid email to this member."
+        : "Add a valid international phone number to this member.",
+    );
+  if (!m.consents.some((c) => c.channel === t.channel && c.granted))
+    throw new FieldError(
+      "memberId",
+      "This member has not opted in to " +
+        (t.channel === "EMAIL" ? "email" : "WhatsApp") +
+        ". Record explicit permission on Consent first.",
+    );
+  if (t.channel === "EMAIL" && !t.subject?.trim())
+    throw new FieldError("templateId", "Add an email subject to the template.");
   const timeZone = m.branch.timeZone;
   const date = (d?: Date) => d?.toLocaleDateString("en-IN", { timeZone });
   const fields: Record<string, string | undefined> = {
@@ -60,7 +91,7 @@ function compose(
     membershipId: plan?.id,
     bookingId: b?.id,
     renderedBody: render(t.body, fields),
-    renderedSubject: t.subject ? render(t.subject, fields) : null,
+    renderedSubject: t.subject ? render(t.subject, fields, "subject") : null,
     contentSid: t.providerTemplateId || null,
     contentVariables: Object.fromEntries(
       variables(t.body).map((v, i) => [i + 1, fields[v]!]),
@@ -70,39 +101,58 @@ function compose(
 export async function schedule(tx: Tx, input: unknown) {
   const c = z
     .object({
-      memberId: z.string(),
-      templateId: z.string(),
+      action: z.enum(["schedule", "send"]).default("schedule"),
+      memberId: z.string().min(1),
+      templateId: z.string().min(1),
       scheduledAt: z.iso.datetime(),
       key: z.uuid(),
       bookingId: z.string().optional(),
       campaignId: z.string().optional(),
     })
     .parse(input);
-  const m = await tx.member.findUniqueOrThrow({
-    where: { id: c.memberId, status: "ACTIVE" },
+  const at =
+    c.action === "send" ? new Date() : futureTime(new Date(c.scheduledAt));
+  const m = await tx.member.findUnique({
+    where: { id: c.memberId },
     include: memberInclude,
   });
-  const t = await tx.template.findUniqueOrThrow({
-    where: { id: c.templateId },
-  });
-  if (c.campaignId)
-    await tx.campaign.findUniqueOrThrow({
+  if (!m || m.status !== "ACTIVE")
+    throw new FieldError("memberId", "Select an active member.");
+  const t = await tx.template.findUnique({ where: { id: c.templateId } });
+  if (!t || t.status !== "ACTIVE")
+    throw new FieldError("templateId", "Select an active template.");
+  if (
+    c.campaignId &&
+    !(await tx.campaign.findFirst({
       where: { id: c.campaignId, templateId: t.id, branchId: m.branchId },
-    });
+    }))
+  )
+    throw new FieldError(
+      "campaignId",
+      "Choose a campaign for this branch and template, or leave it blank.",
+    );
   const booking = m.classBookings.find((b) => b.id === c.bookingId);
   if (
     c.bookingId &&
-    (!booking || booking.status !== "CONFIRMED" || booking.session.cancelledAt)
+    (!booking ||
+      booking.status !== "CONFIRMED" ||
+      booking.session.cancelledAt ||
+      booking.session.startsAt <= at)
   )
-    throw Error("Invalid booking");
-  const plan = t.variables.some((v) =>
+    throw new FieldError(
+      "bookingId",
+      "Select a confirmed booking for this member that starts after the message, or leave it blank.",
+    );
+  const plan = variables((t.subject ?? "") + " " + t.body).some((v) =>
     ["expiryDate", "membershipPlan"].includes(v),
   )
     ? m.memberships.find(
         (p) => p.status === "ACTIVE" && p.expiresAt > new Date(),
       )
     : undefined;
-  const data = compose(m, t, new Date(c.scheduledAt), c.key, plan, booking);
+  const data = compose(m, t, at, c.key, plan, booking);
+  const issue = sandboxProblem(data);
+  if (c.action === "send" && issue) throw issue;
   return tx.scheduledMessage.upsert({
     where: { idempotencyKey: data.idempotencyKey },
     create: { ...data, campaignId: c.campaignId },
@@ -117,6 +167,9 @@ function anchor(m: Member, r: Automation, p?: Membership, b?: Booking) {
     case "MEMBER_STATUS_CHANGED":
       return m.statusChangedAt;
     case "MEMBERSHIP_EXPIRED":
+      return p?.status === "EXPIRED" || p?.status === "ACTIVE"
+        ? p.expiresAt
+        : null;
     case "MEMBERSHIP_RENEWAL_REMINDER":
       return p?.status === "ACTIVE" ? p.expiresAt : null;
     case "CLASS_CANCELLED":
@@ -132,6 +185,10 @@ function anchor(m: Member, r: Automation, p?: Membership, b?: Booking) {
 }
 export async function reconcile() {
   const p = db();
+  await p.membership.updateMany({
+    where: { status: "ACTIVE", expiresAt: { lte: new Date() } },
+    data: { status: "EXPIRED" },
+  });
   const rules = await p.automation.findMany({
     where: { enabled: true, template: { status: "ACTIVE" } },
     include: { template: true },
@@ -210,9 +267,16 @@ export async function eligible(id: string) {
     return false;
   if (
     p &&
-    (p.status !== "ACTIVE" ||
-      (r?.trigger === "MEMBERSHIP_RENEWAL_REMINDER" &&
-        p.expiresAt <= new Date()))
+    (r?.trigger === "MEMBERSHIP_EXPIRED"
+      ? p.expiresAt > new Date() ||
+        !["ACTIVE", "EXPIRED"].includes(p.status) ||
+        m.memberships.some(
+          (other) =>
+            other.id !== p.id &&
+            other.status === "ACTIVE" &&
+            other.expiresAt > new Date(),
+        )
+      : p.status !== "ACTIVE" || p.expiresAt <= new Date())
   )
     return false;
   if (
@@ -314,7 +378,14 @@ export async function dispatch(id: string) {
         sentAt: providerMessageId ? now : null,
         failedAt: status === "FAILED" ? now : null,
         nextRetryAt: retry
-          ? new Date(Date.now() + backoff(m.attemptCount))
+          ? new Date(
+              Math.max(
+                Date.now() + backoff(m.attemptCount),
+                "retryAt" in result && typeof result.retryAt === "number"
+                  ? result.retryAt
+                  : 0,
+              ),
+            )
           : null,
       },
     });
@@ -323,12 +394,27 @@ export async function dispatch(id: string) {
 }
 export async function sweep() {
   const p = db();
-  await p.scheduledMessage.updateMany({
-    where: {
-      status: "SENDING",
-      updatedAt: { lt: new Date(Date.now() - 900000) },
-    },
-    data: { status: "FAILED", errorCode: "UNCERTAIN", failedAt: new Date() },
+  await p.$transaction(async (tx) => {
+    const stalled = await tx.scheduledMessage.updateManyAndReturn({
+      select: { id: true },
+      where: {
+        status: "SENDING",
+        updatedAt: { lt: new Date(Date.now() - 900000) },
+      },
+      data: { status: "FAILED", errorCode: "UNCERTAIN", failedAt: new Date() },
+    });
+    if (stalled.length)
+      await tx.messageAttempt.updateMany({
+        where: {
+          scheduledMessageId: { in: stalled.map((m) => m.id) },
+          status: "STARTED",
+        },
+        data: {
+          status: "FAILED",
+          errorCode: "UNCERTAIN",
+          finishedAt: new Date(),
+        },
+      });
   });
   return p.scheduledMessage.findMany({
     where: { ...due(), status: { in: [...pending] } },
