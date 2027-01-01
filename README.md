@@ -1,5 +1,7 @@
 # FitPulse
 
+[Public repository](https://github.com/mohitpatel1924/fitpulse-automation) · [Integration setup](docs/INTEGRATION_SETUP.md) · [Submission checklist](docs/SUBMISSION.md)
+
 **Smarter Communication. Stronger Connections.**
 
 Full Stack Web Development internship project for MaMo TechnoLabs LLP. A gym or yoga studio with multiple branches needs to follow up on expiring memberships and bookings without repeatedly contacting members who have opted out. FitPulse gives a single administrator a shared schedule, contact preferences and a delivery trail.

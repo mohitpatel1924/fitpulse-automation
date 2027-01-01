@@ -20,3 +20,9 @@ The initial audits reported six high package findings across three advisories. S
 | inngest → zod 3.25.76 | [Oversized collection memory exhaustion](https://github.com/advisories/GHSA-mrhx-c7xc-m3w5). The application uses Zod 4.6.7 directly. The older nested dependency remains. Do not expose unsigned Inngest endpoints. Limit payload sizes upstream. Reachability through every SDK path is unverified. |
 
 Inngest 4.28.1 requires Zod ^3.25.0. The audit suggests downgrading Inngest to 0.3.0. Forcing a new major Zod version into that SDK risks breaking its validators. Wait for a compatible patched SDK or backport. Keep Prisma at 7.10.1. Monitor for compatible patched SDKs and rerun the migration, scheduler, callback and browser checks after updates. Dry-run npm installation reports OpenTelemetry peer range warnings. The pg adapter also produces a concurrent client.query deprecation warning in tests. Recheck compatibility before moving to pg 9.
+
+## Publication check
+
+The registry still lists Inngest 4.28.1 as the latest stable release and Zod 3.25.76 as the latest 3.x release. The advisory affects versions below 4.6.6. Inngest imports the v3 API explicitly, so replacing its package with a v4 release would not establish that those validation paths are patched. No compatible update was identified. Keep the development handler bound to loopback and blocked by the tunnel.
+
+The final submission review scanned the index and reachable Git history for configured secret values, common credential patterns and contact details. No credential match was found. Git author and committer metadata is public. Use a GitHub no-reply address for new commits.

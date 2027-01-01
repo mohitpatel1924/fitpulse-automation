@@ -9,9 +9,9 @@ Initial inspection found a migrated database, protected shell, marketing pages a
 5. Verify provider callbacks and process channel opt outs transactionally
 6. Connect dashboard navigation to live management forms and delivery analytics
 7. Verify UTC scheduling, signed callbacks and isolated browser journeys
-8. Local handoff prepared. Live verification and publishing remain open.
+8. [Public GitHub repository](https://github.com/mohitpatel1924/fitpulse-automation) published on main. Resend delivery verified. Twilio sandbox delivery remains pending.
 
-## Verification checkpoint · 30 December 2026
+## Historical checkpoint before publication · 30 December 2026
 
 | Scope | Evidence | Remaining work |
 | --- | --- | --- |
@@ -21,9 +21,9 @@ Initial inspection found a migrated database, protected shell, marketing pages a
 | 10–11 | Local Inngest 1.60.0 registered two functions. Minute timer published a due event. One claim ended CANCELLED / SUPPRESSED without consent. Vitest verified welcome reconciliation and deduplication. | Exercise all time offsets with authorized accounts. |
 | 12–14 | Signature fixtures, duplicate callbacks, ordering, STOP, retries, concurrent claims and unsubscribe passed. | Live signed callback round trips and uncertain-outcome reconciliation in provider dashboards. |
 | 15–17 | Real snapshot metrics, sample navigation at desktop and mobile, static public routes, login, logout and private access checks. TypeScript, lint, 10 Vitest tests, 2 Playwright journeys and production build passed. | Full accessibility and production security review. Both audits report six high findings. |
-| 18–20 | Local SDK, database, clock and QA recordings ready. Setup docs and local commits prepared. | Live sandbox evidence, narrated recording and approved publication. |
+| 18–20 | Local SDK, database, clock and QA recordings ready. Setup docs and local commits prepared. | Resend evidence, narrated recording and publication completed subsequently. |
 
-Local recording files are recordings/fitpulse-admin-qa.webm and recordings/fitpulse-public-qa.webm. They are excluded from version control. The local clock and test servers were stopped. The public schema had two fictional members, no granted consent and no provider attempts during verification. No live messages, deployments or remote Git changes were made.
+Local recording files are recordings/fitpulse-admin-qa.webm and recordings/fitpulse-public-qa.webm. They are excluded from version control. The local clock and test servers were stopped. The public schema had two fictional members, no granted consent and no provider attempts during verification. This checkpoint preceded the live Resend test and GitHub publication.
 
 ## Current verification · January 1, 2027
 
